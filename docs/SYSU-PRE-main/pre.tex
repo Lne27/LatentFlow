@@ -1,0 +1,286 @@
+\documentclass{sysupptthesis}
+
+% 注：可以在模版里面关闭宽屏
+\AddToHook{shipout/foreground}{\BackgroundPicture}
+\author{卢羲*，黄伟}
+\title{LatentFlow：多模型降维可视化交互式对比系统}
+\subtitle{大数据可视分析大作业}
+\institute{中山大学~控制科学与工程} % 可选邮箱
+\date{
+    %\today
+    二〇二二年五月
+}
+
+\begin{document}
+
+\begin{frame}
+    \titlepage
+    \vspace*{-0.5cm}
+    \begin{figure}[htpb]
+        \centering
+        \includegraphics[width=0.12\linewidth]{fig/template/sysu-logo.pdf}
+    \end{figure}
+\end{frame}
+
+\begin{frame}
+    \tableofcontents[sectionstyle=show,subsectionstyle=show/shaded/hide,subsubsectionstyle=show/shaded/hide]
+\end{frame}
+
+\section{系统概述与目标}
+
+\begin{frame}{LatentFlow：多模型降维可视化交互式对比系统}
+    \begin{block}{一句话定义}
+        \begin{itemize}
+            \item 给定数据集与采样，提取多种模型的高维特征
+            \item 通过多种降维方法映射到 2D，并以散点图网格呈现
+            \item 支持交互式选点、上传图片定位、参数调节与对比分析
+        \end{itemize}
+    \end{block}
+
+    \begin{block}{核心对比模式}
+        \begin{itemize}
+            \item 模型对比：固定降维算法，对比多个模型表征差异
+            \item 算法对比：固定模型，对比多个降维算法的可视化形态
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{实现目标：要实现什么功能}
+    \begin{block}{用户侧功能（前端交互）}
+        \begin{itemize}
+            \item 数据集/采样设置；对比模式切换；模型/算法选择
+            \item 降维参数调节（离散化拖拽，平滑吸附到下一个值）
+            \item 散点图交互：点击选点、跨面板高亮、重置视图
+            \item 右侧详情：展示选中点原图；上传图片并在空间中定位
+        \end{itemize}
+    \end{block}
+    \begin{block}{工程侧目标（体验与性能）}
+        \begin{itemize}
+            \item 计算中显示加载指示；GPU 状态可视化
+            \item 计算结果缓存（内存/可选 Redis/可选磁盘，磁盘最多 100 项循环淘汰）
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\section{方法与选型}
+
+\begin{frame}{模型选型：覆盖不同表征范式}
+    \begin{table}
+        \small
+        \begin{tabular}{lccp{5.3cm}}
+            \hline
+            模型 & 类型 & 特征维度 & 选型动机 \\
+            \hline
+            ResNet-50 & CNN & 2048 & 监督分类基线，局部纹理/形状表征稳定\cite{resnet2016} \\
+            ViT-B/16 & Transformer & 768 & 全局建模能力强，适合观察结构化语义差异\cite{vit2020} \\
+            CLIP-ViT & 多模态 & 512 & 图文对齐训练，语义聚类常更清晰\cite{clip2021} \\
+            DINOv2 & 自监督 & 768 & 自监督泛化强，簇形态更稳定\cite{dinov2_2023} \\
+            \hline
+        \end{tabular}
+    \end{table}
+\end{frame}
+
+\begin{frame}{模型选型：我们想对比什么}
+    \begin{block}{对比维度}
+        \begin{itemize}
+            \item 监督 vs 自监督：类别可分性与簇结构稳定性
+            \item 语义对齐 vs 纯视觉：语义相近类别是否更易聚合
+            \item 不同特征维度：降维算法对高维结构的敏感性
+        \end{itemize}
+    \end{block}
+    \begin{block}{系统落点}
+        \begin{itemize}
+            \item 用同一数据集/同一采样，控制变量对比特征空间差异
+            \item 用多种降维方法交叉验证“可视化结论”的鲁棒性
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{数据集选型：小规模、快迭代、结构清晰}
+    \begin{table}
+        \small
+        \begin{tabular}{lcccccp{3.3cm}}
+            \hline
+            数据集 & 分辨率 & 通道 & 类别数 & 总数 & 年份 & 选择原因 \\
+            \hline
+            CIFAR-10 & 32$\times$32 & 3 & 10 & 60000 & 2009 & 生态成熟、可视化友好、适合快速对比\cite{cifar10_2009} \\
+            Fashion-MNIST & 28$\times$28 & 1 & 10 & 70000 & 2017 & 更贴近真实服饰场景，与 CIFAR 风格互补\cite{fashionmnist2017} \\
+            \hline
+        \end{tabular}
+    \end{table}
+    \begin{block}{工程优势}
+        \begin{itemize}
+            \item torchvision 可直接加载，便于后端快速集成与演示
+            \item 样本规模适中，适合交互式响应与多面板对比
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{降维方法选型：线性基线 + 非线性局部保持}
+    \begin{block}{算法与定位}
+        \begin{itemize}
+            \item PCA：线性投影基线，强调全局方差结构\cite{pca1933}
+            \item t-SNE：局部邻域保持，常产生分离的“岛屿”结构\cite{tsne2008}
+            \item UMAP：近邻图嵌入，兼顾局部与一定全局连贯性\cite{umap2018}
+            \item Isomap：测地距离 + MDS，适合流形结构较强的数据
+        \end{itemize}
+    \end{block}
+    \begin{block}{系统选择策略}
+        \begin{itemize}
+            \item 用 PCA 做稳定可复现的参照
+            \item 用 t-SNE/UMAP 强化局部结构对比，观察簇是否更清晰
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\section{系统流程与设计}
+
+\begin{frame}{总体流程：从配置到多面板可视化}
+    \begin{block}{前端触发}
+        \begin{itemize}
+            \item 用户在 Header/Sidebar 调整配置（数据集、模型/算法、采样、参数）
+            \item 前端向后端发起一次批量对比请求（多面板一起返回）
+        \end{itemize}
+    \end{block}
+    \begin{block}{后端执行（可缓存）}
+        \begin{itemize}
+            \item 特征提取：模型前向得到高维 embedding（缓存 features）
+            \item 降维计算：将 embedding 映射到 2D（缓存 reduction）
+            \item 返回各面板点集，前端渲染散点图网格
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{前端设计：布局与交互}
+    \begin{block}{页面布局（三列 + 顶栏）}
+        \begin{itemize}
+            \item Header：模式切换（模型对比/算法对比）、主题与左右栏折叠、GPU 状态
+            \item Sidebar：数据集/采样、模型/算法选择、参数调节与重置
+            \item MainView：Plotly 散点图网格；生成中显示圆环旋转加载
+            \item DetailPanel：模型信息、上传图片定位、选中点原图与图例聚焦
+        \end{itemize}
+    \end{block}
+    \begin{block}{关键体验点}
+        \begin{itemize}
+            \item 选中点后右侧自动滚动居中并展示原图（GET 原图接口）
+            \item 任何配置变化触发重新对比计算，结果以多面板形式返回并同步刷新
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{前端设计：交互到 API 的映射}
+    \begin{block}{核心调用链}
+        \begin{itemize}
+            \item 生成/刷新多面板：POST \texttt{/api/compare}
+            \item 取回选中点原图：GET \texttt{/api/sample/image}
+            \item 上传图片定位：POST \texttt{/api/upload/image}
+        \end{itemize}
+    \end{block}
+    \begin{block}{为何使用 compare 作为统一入口}
+        \begin{itemize}
+            \item 一次请求返回多个面板，减少前端编排复杂度
+            \item 后端内部可复用特征与降维缓存，避免重复计算
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{后端设计：FastAPI + 计算调度 + 缓存}
+    \begin{block}{启动准备}
+        \begin{itemize}
+            \item 读取配置并准备目录；初始化缓存（内存/可选 Redis/可选磁盘）
+            \item 可选启动预热：对各模型跑一次 dummy forward，降低首次请求延迟
+        \end{itemize}
+    \end{block}
+    \begin{block}{计算调度与接口}
+        \begin{itemize}
+            \item 耗时计算通过后台线程执行，避免阻塞事件循环
+            \item 核心接口：\texttt{/api/compare}（多面板）、\texttt{/api/upload/image}（定位）、\texttt{/api/sample/image}（取图）
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{后端设计：缓存策略（性能关键）}
+    \begin{block}{缓存层次}
+        \begin{itemize}
+            \item 进程内内存缓存：最快，适合热数据
+            \item Redis（可选）：跨进程共享，Redis 不可用自动降级
+            \item 磁盘缓存（可选）：落盘保存，最多 100 项，超限按写入顺序淘汰
+        \end{itemize}
+    \end{block}
+    \begin{block}{缓存对象}
+        \begin{itemize}
+            \item features：提取后的 embedding 与 label/index
+            \item reduction：2D 点坐标与 label/index
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\section{参数分析与总结}
+
+\begin{frame}{参数变大/变小的影响（t-SNE / UMAP）}
+    \begin{block}{t-SNE\cite{tsne2008}}
+        \begin{itemize}
+            \item \texttt{perplexity} 变小：更局部、簇更碎更不稳定；变大：更平滑但簇可能黏连
+            \item \texttt{learning\_rate} 变小：收敛慢易挤成团；变大：更快但可能振荡/失真
+        \end{itemize}
+    \end{block}
+    \begin{block}{UMAP\cite{umap2018}}
+        \begin{itemize}
+            \item \texttt{n\_neighbors} 变小：更局部、簇更分离但易碎片化；变大：更全局连贯但簇可能被桥接
+            \item \texttt{min\_dist} 变小：簇更紧更像岛屿；变大：更松散便于看梯度但边界不够锐
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{参数变大/变小的影响（PCA / Isomap）}
+    \begin{block}{PCA\cite{pca1933}}
+        \begin{itemize}
+            \item \texttt{rotate\_deg}：只旋转点云，不改变点间距离与簇结构（展示角度调整）
+            \item \texttt{scale\_x/scale\_y}：拉伸/压扁坐标轴，影响视觉距离比例（展示调整）
+        \end{itemize}
+    \end{block}
+    \begin{block}{Isomap}
+        \begin{itemize}
+            \item \texttt{n\_neighbors} 变小：图可能不连通，结果不稳定；变大：易出现“短路边”破坏流形
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{总结：系统价值与可扩展方向}
+    \begin{block}{系统价值}
+        \begin{itemize}
+            \item 用统一交互把“模型表征差异”与“降维形态差异”可视化、可对比
+            \item 支持选点看原图与上传定位，连接可视化与数据语义解释
+            \item 通过缓存与预热提升交互响应，适合课堂展示与快速实验
+        \end{itemize}
+    \end{block}
+    \begin{block}{可扩展方向}
+        \begin{itemize}
+            \item 增加更多数据集/模型；引入更丰富的度量与检索（kNN、类内/类间统计）
+            \item 增强对比视图（同步缩放、视图联动、误差分析面板）
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\section*{参考文献}
+\begin{frame}[allowframebreaks]
+    \makereferences
+\end{frame}
+
+\section*{Q \& A}
+
+\begin{frame}
+
+    \begin{block}{Questions?}
+    \end{block}
+
+\end{frame}
+
+\section*{致谢}
+\begin{frame}
+    \begin{center}
+        {\Huge\calligra Thanks!}
+    \end{center}
+\end{frame}
+
+\end{document}

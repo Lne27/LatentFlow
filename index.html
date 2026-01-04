@@ -1,0 +1,2220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LatentFlow - 深度学习特征空间可视化</title>
+    <script src="https://cdn.staticfile.net/react/18.2.0/umd/react.development.js" onerror="document.write('<script src=&quot;https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.development.js&quot;><\\/script>')"></script>
+    <script src="https://cdn.staticfile.net/react-dom/18.2.0/umd/react-dom.development.js" onerror="document.write('<script src=&quot;https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.development.js&quot;><\\/script>')"></script>
+    <script src="https://cdn.staticfile.net/babel-standalone/7.23.5/babel.min.js" onerror="document.write('<script src=&quot;https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js&quot;><\\/script>')"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            /* 核心色板 - Deep Space Theme */
+            --bg-primary: #030305;
+            --bg-secondary: #0a0a0f;
+            --bg-tertiary: #13131f;
+            --bg-card: rgba(20, 20, 30, 0.6);
+            
+            /* 强调色 */
+            --accent-cyan: #00f0ff;
+            --accent-cyan-dim: rgba(0, 240, 255, 0.15);
+            --accent-purple: #bd00ff;
+            --accent-purple-dim: rgba(189, 0, 255, 0.15);
+            --accent-pink: #ff0055;
+            --accent-green: #00ff9d;
+            --accent-orange: #ff9d00;
+            
+            /* 文本 */
+            --text-primary: #ffffff;
+            --text-secondary: #94a3b8;
+            --text-muted: #566478;
+            
+            /* 边框与效果 */
+            --border-color: rgba(255,255,255,0.08);
+            --border-highlight: rgba(255,255,255,0.15);
+            --glass-bg: rgba(10, 10, 16, 0.75);
+            --glass-border: 1px solid rgba(255,255,255,0.08);
+            --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.36);
+            
+            /* 辉光 */
+            --glow-cyan: 0 0 20px rgba(0, 240, 255, 0.3);
+            --glow-purple: 0 0 20px rgba(189, 0, 255, 0.3);
+            
+            /* 绘图相关 */
+            --plot-bg: rgba(10,10,16,0.3);
+            --plot-grid: rgba(255,255,255,0.04);
+            --plot-zero: rgba(255,255,255,0.1);
+            --plot-tick: #566478;
+            --plot-marker-line: rgba(255,255,255,0.2);
+            
+            /* UI 尺寸 */
+            --radius-sm: 8px;
+            --radius-md: 12px;
+            --radius-lg: 20px;
+            --header-height: 64px;
+
+            --btn-primary-bg: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            --btn-primary-fg: #ffffff;
+            --btn-primary-shadow: 0 10px 26px rgba(0, 240, 255, 0.12), 0 10px 26px rgba(189, 0, 255, 0.10);
+            --btn-secondary-bg: var(--bg-tertiary);
+            --btn-secondary-hover-bg: var(--bg-card);
+        }
+        
+        html[data-theme="light"] {
+            --bg-primary: #f2f4f8;
+            --bg-secondary: #ffffff;
+            --bg-tertiary: #eef2f6;
+            --bg-card: rgba(255, 255, 255, 0.7);
+            
+            --accent-cyan: #007aff;
+            --accent-cyan-dim: rgba(0, 122, 255, 0.1);
+            --accent-purple: #5856d6;
+            --accent-purple-dim: rgba(88, 86, 214, 0.1);
+            --accent-pink: #ff2d55;
+            --accent-green: #34c759;
+            --accent-orange: #ff9500;
+            
+            --text-primary: #1d1d1f;
+            --text-secondary: #515154;
+            --text-muted: #86868b;
+            
+            --border-color: rgba(0,0,0,0.08);
+            --border-highlight: rgba(0,0,0,0.12);
+            --glass-bg: rgba(255, 255, 255, 0.85);
+            --glass-border: 1px solid rgba(0,0,0,0.05);
+            --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.08);
+            
+            --glow-cyan: 0 0 20px rgba(0, 122, 255, 0.15);
+            --glow-purple: 0 0 20px rgba(88, 86, 214, 0.15);
+            
+            --plot-bg: rgba(245,247,250,0.5);
+            --plot-grid: rgba(0,0,0,0.05);
+            --plot-zero: rgba(0,0,0,0.1);
+            --plot-tick: #86868b;
+            --plot-marker-line: rgba(255,255,255,0.8);
+
+            --btn-primary-shadow: 0 10px 26px rgba(0, 0, 0, 0.14);
+            --btn-secondary-hover-bg: rgba(0,0,0,0.04);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            overflow: hidden;
+            height: 100vh;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* 噪点纹理背景 */
+        .bg-noise {
+            position: fixed;
+            inset: 0;
+            opacity: 0.03;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .bg-glow {
+            position: fixed;
+            width: 800px;
+            height: 800px;
+            border-radius: 50%;
+            filter: blur(120px);
+            opacity: 0.12;
+            pointer-events: none;
+            z-index: 0;
+            animation: breathe 10s ease-in-out infinite alternate;
+        }
+        
+        @keyframes breathe {
+            from { opacity: 0.08; transform: scale(1); }
+            to { opacity: 0.15; transform: scale(1.1); }
+        }
+
+        /* 滚动条美化 */
+        .scrollbars {
+            scrollbar-width: thin;
+            scrollbar-color: var(--border-highlight) transparent;
+        }
+        .scrollbars::-webkit-scrollbar { width: 6px; height: 6px; }
+        .scrollbars::-webkit-scrollbar-track { background: transparent; }
+        .scrollbars::-webkit-scrollbar-thumb {
+            background: var(--border-highlight);
+            border-radius: 99px;
+        }
+        .scrollbars::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+        /* 布局容器 */
+        .app-layout {
+            display: grid;
+            grid-template-rows: var(--header-height) 1fr;
+            height: 100vh;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* 顶部导航 */
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px) saturate(180%);
+            border-bottom: var(--glass-border);
+            z-index: 100;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-family: 'Space Mono', monospace;
+            font-weight: 700;
+            font-size: 20px;
+            letter-spacing: -0.5px;
+            color: var(--text-primary);
+        }
+
+        .health-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 8px;
+            border-radius: 999px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0;
+            user-select: none;
+            margin-left: 14px;
+            margin-top: 2px;
+        }
+
+        .health-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--text-muted);
+            box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.04);
+        }
+        
+        .logo-mark {
+            width: 32px;
+            height: 32px;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            border-radius: 8px;
+            display: grid;
+            place-items: center;
+            box-shadow: var(--glow-cyan);
+        }
+
+        .header-center {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .segmented {
+            display: inline-flex;
+            padding: 4px;
+            border-radius: 999px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+        }
+        .seg-btn {
+            height: 30px;
+            padding: 0 12px;
+            border-radius: 999px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s, color 0.15s, border-color 0.15s;
+            user-select: none;
+        }
+        .seg-btn:hover { color: var(--text-primary); }
+        .seg-btn.active {
+            background: var(--bg-card);
+            color: var(--text-primary);
+            border-color: var(--border-highlight);
+        }
+
+        /* 主工作区 */
+        .workspace {
+            display: flex;
+            overflow: hidden;
+            position: relative;
+            min-height: 0;
+        }
+
+        /* 侧边栏 */
+        .sidebar {
+            width: 280px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px) saturate(180%);
+            border-right: var(--glass-border);
+            display: flex;
+            flex-direction: column;
+            transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            flex-shrink: 0;
+            overflow-y: auto;
+            min-height: 0;
+        }
+        
+        .sidebar.collapsed { width: 0; border-right: none; }
+        
+        .sidebar-content {
+            flex: 1;
+            overflow: visible;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            min-width: 0;
+        }
+
+        .sidebar .panel-body {
+            max-height: min(52vh, 520px);
+            overflow: auto;
+        }
+
+        /* 右侧详情栏 */
+        .detail-panel {
+            width: 320px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px) saturate(180%);
+            border-left: var(--glass-border);
+            display: flex;
+            flex-direction: column;
+            transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            flex-shrink: 0;
+            overflow-y: auto;
+            min-height: 0;
+        }
+        
+        .detail-panel.collapsed { width: 0; border-left: none; }
+
+        /* 主视图 */
+        .main-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-secondary);
+            position: relative;
+            min-width: 0;
+        }
+
+        .loading-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            background: rgba(0, 0, 0, 0.18);
+            backdrop-filter: blur(2px);
+            z-index: 20;
+        }
+
+        .loading-ring {
+            width: 56px;
+            height: 56px;
+            border-radius: 9999px;
+            border: 4px solid rgba(255, 255, 255, 0.18);
+            border-top-color: var(--accent-cyan);
+            animation: lfspin 0.95s linear infinite;
+        }
+
+        .loading-text {
+            font-size: 12px;
+            color: var(--text-secondary);
+            letter-spacing: 0.2px;
+        }
+
+        @keyframes lfspin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* 通用组件 */
+        .btn {
+            height: 36px;
+            padding: 0 16px;
+            border-radius: var(--radius-sm);
+            border: 1px solid transparent;
+            font-family: inherit;
+            font-weight: 500;
+            font-size: 13px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: all 0.2s;
+            outline: none;
+        }
+        
+        .btn-icon {
+            width: 36px;
+            padding: 0;
+        }
+        
+        .btn-primary {
+            background: var(--btn-primary-bg);
+            color: var(--btn-primary-fg);
+            border: 1px solid rgba(255,255,255,0.18);
+            box-shadow: var(--btn-primary-shadow);
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            filter: brightness(1.03);
+        }
+        
+        .btn-ghost {
+            background: transparent;
+            color: var(--text-secondary);
+            border: 1px solid var(--border-color);
+        }
+        
+        .btn-ghost:hover {
+            border-color: var(--text-muted);
+            color: var(--text-primary);
+            background: var(--bg-tertiary);
+        }
+        
+        .btn-ghost.active {
+            background: var(--accent-cyan-dim);
+            color: var(--accent-cyan);
+            border-color: var(--accent-cyan);
+        }
+
+        .btn-secondary {
+            background: var(--btn-secondary-bg);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+        }
+        .btn-secondary:hover {
+            border-color: var(--border-highlight);
+            background: var(--btn-secondary-hover-bg);
+        }
+
+        .btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .range-input {
+            width: 100%;
+            accent-color: var(--accent-cyan);
+        }
+
+        .text-input, .number-input {
+            width: 100%;
+            height: 36px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            padding: 0 12px;
+            font-family: inherit;
+            font-size: 13px;
+            outline: none;
+        }
+        .text-input:focus, .number-input:focus { border-color: var(--accent-cyan); }
+
+        .resize-handle {
+            width: 10px;
+            flex-shrink: 0;
+            cursor: col-resize;
+            position: relative;
+            background: transparent;
+        }
+        .resize-handle::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 4px;
+            width: 2px;
+            background: var(--border-color);
+        }
+        .resize-handle:hover::after { background: var(--border-highlight); }
+        .workspace.resizing .sidebar,
+        .workspace.resizing .detail-panel { transition: none; }
+
+        .upload-list { display: flex; flex-direction: column; gap: 10px; }
+        .upload-item {
+            display: flex;
+            gap: 10px;
+            padding: 10px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            background: var(--bg-tertiary);
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+        }
+        .upload-item:hover { border-color: var(--border-highlight); background: var(--bg-card); }
+        .upload-thumb {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            object-fit: cover;
+            border: 1px solid rgba(255,255,255,0.10);
+        }
+
+        .upload-drop {
+            height: 140px;
+            border-radius: var(--radius-md);
+            background: var(--bg-tertiary);
+            cursor: pointer;
+            transition: background 0.2s, transform 0.2s;
+            user-select: none;
+            display: grid;
+            place-items: center;
+        }
+        .upload-drop:hover {
+            background: var(--bg-card);
+            transform: translateY(-1px);
+        }
+        .upload-drop-icon {
+            font-size: 64px;
+            font-weight: 300;
+            line-height: 1;
+            color: rgba(255,255,255,0.28);
+        }
+        html[data-theme="light"] .upload-drop-icon { color: rgba(0,0,0,0.18); }
+
+        .empty-state {
+            padding: 18px 12px;
+            border-radius: var(--radius-md);
+            background: var(--bg-tertiary);
+            border: 1px dashed var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .empty-state-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
+            border: 1px solid var(--border-color);
+            display: grid;
+            place-items: center;
+            color: var(--text-secondary);
+            flex-shrink: 0;
+        }
+        .empty-state-title { font-weight: 700; font-size: 13px; }
+        .empty-state-sub { margin-top: 4px; font-size: 11px; color: var(--text-muted); line-height: 1.4; }
+
+        .panel-header-actions {
+            margin-left: auto;
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        .panel-action-btn {
+            height: 26px;
+            padding: 0 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 11px;
+            cursor: pointer;
+        }
+        .panel-action-btn:hover {
+            border-color: var(--border-highlight);
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+        }
+
+        /* 卡片面板 */
+        .panel-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            overflow: hidden;
+        }
+        
+        .panel-header {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 600;
+            font-size: 13px;
+            color: var(--text-primary);
+            cursor: pointer;
+            user-select: none;
+        }
+        
+        .panel-header:hover { background: var(--border-color); }
+        
+        .panel-body { padding: 16px; }
+        .panel-body.hidden { display: none; }
+
+        /* 输入控件 */
+        .control-group { margin-bottom: 16px; }
+        .control-label {
+            display: block;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        
+        .select-input {
+            width: 100%;
+            height: 36px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            padding: 0 12px;
+            font-family: inherit;
+            font-size: 13px;
+            outline: none;
+            cursor: pointer;
+        }
+        .select-input:focus { border-color: var(--accent-cyan); }
+
+        /* 标签组 */
+        .chip-group { display: flex; flex-wrap: wrap; gap: 8px; }
+        .chip {
+            height: 28px;
+            padding: 0 12px;
+            border-radius: 14px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            font-size: 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            transition: all 0.2s;
+        }
+        .chip:hover { border-color: var(--text-muted); color: var(--text-primary); }
+        .chip.active {
+            background: var(--accent-cyan-dim);
+            border-color: var(--accent-cyan);
+            color: var(--accent-cyan);
+        }
+
+        /* 可视化网格 */
+        .viz-grid {
+            display: grid;
+            grid-template-columns: repeat(var(--cols, 2), 1fr);
+            gap: 16px;
+            padding: 16px;
+            height: 100%;
+            overflow-y: auto;
+        }
+        
+        .viz-cell {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        }
+        
+        .viz-cell-header {
+            padding: 12px 16px;
+            background: rgba(0,0,0,0.1);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* 骨架屏 */
+        .skeleton {
+            background: linear-gradient(90deg, var(--bg-tertiary) 25%, var(--border-color) 50%, var(--bg-tertiary) 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+            border-radius: 4px;
+        }
+        @keyframes shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+
+        /* Toast 通知 */
+        .toast-container {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            pointer-events: none;
+        }
+        
+        .toast {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            padding: 12px 24px;
+            border-radius: 99px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+            color: var(--text-primary);
+            font-size: 13px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            animation: slideUp 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: auto;
+        }
+        
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 响应式 */
+        @media (max-width: 1024px) {
+            .viz-grid { grid-template-columns: 1fr; }
+            .detail-panel { position: absolute; right: 0; height: 100%; z-index: 50; transform: translateX(100%); }
+            .detail-panel.active { transform: translateX(0); }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-noise"></div>
+    <div class="bg-glow" style="top: -20%; left: -20%; background: var(--accent-cyan);"></div>
+    <div class="bg-glow" style="bottom: -20%; right: -20%; background: var(--accent-purple);"></div>
+    
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useReducer, useCallback, useMemo, useRef, createContext, useContext } = React;
+
+        function getInitialTheme() {
+            try {
+                const t = localStorage.getItem('lf_theme');
+                if (t === 'dark' || t === 'light') return t;
+            } catch {}
+            const h = new Date().getHours();
+            return (h >= 7 && h < 19) ? 'light' : 'dark';
+        }
+
+        const __initialTheme = getInitialTheme();
+        document.documentElement.dataset.theme = __initialTheme;
+
+        // --- Contexts ---
+        const ToastContext = createContext();
+        
+        function ToastProvider({ children }) {
+            const [toasts, setToasts] = useState([]);
+            
+            const addToast = useCallback((msg, type = 'info') => {
+                const id = Date.now();
+                setToasts(prev => [...prev, { id, msg, type }]);
+                setTimeout(() => {
+                    setToasts(prev => prev.filter(t => t.id !== id));
+                }, 3000);
+            }, []);
+
+            return (
+                <ToastContext.Provider value={addToast}>
+                    {children}
+                    <div className="toast-container">
+                        {toasts.map(t => (
+                            <div key={t.id} className="toast">
+                                {t.type === 'success' && <span style={{color: 'var(--accent-green)'}}>✓</span>}
+                                {t.type === 'info' && <span style={{color: 'var(--accent-cyan)'}}>ℹ</span>}
+                                {t.msg}
+                            </div>
+                        ))}
+                    </div>
+                </ToastContext.Provider>
+            );
+        }
+
+        const useToast = () => useContext(ToastContext);
+
+        // --- Data & Constants ---
+        const DATASETS = {
+            cifar10: { name: 'CIFAR-10', labels: ['飞机', '汽车', '鸟', '猫', '鹿', '狗', '青蛙', '马', '船', '卡车'] },
+            fashion_mnist: { name: 'Fashion-MNIST', labels: ['T恤', '裤子', '套头衫', '连衣裙', '外套', '凉鞋', '衬衫', '运动鞋', '包', '短靴'] }
+        };
+        
+        const COLORS = ['#00f0ff', '#bd00ff', '#ff0055', '#00ff9d', '#ff9d00', '#eab308', '#06b6d4', '#8b5cf6', '#f43f5e', '#84cc16'];
+        
+        const MODELS = ['ResNet50', 'ViT', 'CLIP', 'DINOv2'];
+        const ALGOS = ['t-SNE', 'UMAP', 'PCA'];
+
+        const API_BASE = '';
+        const FIXED_SAMPLING_STRATEGY = 'random';
+        const FIXED_SEED = 123;
+
+        function toBackendModelId(modelName) {
+            const m = String(modelName || '').toLowerCase().replace(/[\s_-]/g, '');
+            if (m === 'resnet50' || m === 'resnet') return 'resnet50';
+            if (m === 'vit' || m === 'vitb16' || m === 'vitb/16') return 'vit';
+            if (m === 'clip') return 'clip';
+            if (m === 'dinov2' || m === 'dino') return 'dinov2';
+            return m;
+        }
+
+        function toUiModelName(modelId) {
+            const m = String(modelId || '').toLowerCase().replace(/[\s_-]/g, '');
+            if (m === 'resnet50') return 'ResNet50';
+            if (m === 'vit') return 'ViT';
+            if (m === 'clip') return 'CLIP';
+            if (m === 'dinov2') return 'DINOv2';
+            return String(modelId || '');
+        }
+
+        function toBackendAlgoId(algoName) {
+            const a = String(algoName || '').toLowerCase().replace(/[\s_-]/g, '');
+            if (a === 'tsne') return 'tsne';
+            if (a === 'umap') return 'umap';
+            if (a === 'pca') return 'pca';
+            return a;
+        }
+
+        function toUiAlgoName(algoId) {
+            const a = String(algoId || '').toLowerCase().replace(/[\s_-]/g, '');
+            if (a === 'tsne') return 't-SNE';
+            if (a === 'umap') return 'UMAP';
+            if (a === 'pca') return 'PCA';
+            return String(algoId || '');
+        }
+
+        const MODEL_INFO = {
+            ResNet50: { type: 'CNN', params: '25.6M', featDim: '2048', pretrain: 'ImageNet-1K', notes: '稳定、速度快' },
+            ViT: { type: 'Transformer', params: '86M', featDim: '768', pretrain: 'ImageNet-21K', notes: '全局建模能力强' },
+            CLIP: { type: 'Multi-Modal', params: '151M', featDim: '512', pretrain: 'WebImageText', notes: '跨模态对齐' },
+            DINOv2: { type: 'Self-Supervised', params: '86M', featDim: '768', pretrain: 'Large-Scale', notes: '自监督表征' },
+        };
+
+        const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+        const DISCRETE_PARAM_VALUES = {
+            't-SNE': {
+                perplexity: [10, 15, 20, 25, 30, 35, 40, 45, 50, 60],
+                learningRate: [50, 100, 150, 200, 300, 400, 600, 800, 1200, 1600],
+            },
+            'UMAP': {
+                nNeighbors: [5, 8, 10, 12, 15, 20, 25, 30, 40, 60],
+                minDist: [0.00, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50, 0.70, 0.90],
+            },
+            'PCA': {
+                rotateDeg: [0, 6, 12, 18, 24, 30, 36, 42, 48, 60],
+                scaleX: [0.70, 0.80, 0.90, 1.00, 1.05, 1.10, 1.20, 1.30, 1.50, 1.80],
+                scaleY: [0.60, 0.70, 0.80, 0.85, 0.90, 1.00, 1.10, 1.20, 1.30, 1.50],
+            },
+        };
+
+        function closestDiscreteIndex(values, rawValue) {
+            const v = Number(rawValue);
+            if (!values?.length) return 0;
+            if (!Number.isFinite(v)) return 0;
+            let bestI = 0;
+            let bestD = Infinity;
+            for (let i = 0; i < values.length; i++) {
+                const d = Math.abs(Number(values[i]) - v);
+                if (d < bestD) { bestD = d; bestI = i; }
+            }
+            return bestI;
+        }
+
+        function makeRng(seed) {
+            let s = (seed ?? 1234) | 0;
+            return () => {
+                s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+                return ((s < 0 ? ~s + 1 : s) % 1000) / 1000;
+            };
+        }
+
+        
+
+        function projectPoint(x, y, algo, params) {
+            if (algo === 'PCA') {
+                const a = (params?.rotateDeg ?? 18) * (Math.PI / 180);
+                const ca = Math.cos(a), sa = Math.sin(a);
+                const nx = x * ca - y * sa;
+                const ny = x * sa + y * ca;
+                const sx = params?.scaleX ?? 1.0;
+                const sy = params?.scaleY ?? 0.85;
+                return { x: nx * sx, y: ny * sy };
+            }
+            if (algo === 'UMAP') {
+                const d = clamp(params?.minDist ?? 0.1, 0.0, 0.99);
+                const n = clamp(params?.nNeighbors ?? 15, 2, 80);
+                const warp = 0.55 + (1 - d) * 0.35;
+                const squeeze = 0.90 + (80 - n) / 400;
+                return { x: Math.tanh((x / 30) * warp) * 34 * squeeze, y: Math.tanh((y / 30) * warp) * 34 * squeeze };
+            }
+            const perplexity = clamp(params?.perplexity ?? 30, 5, 80);
+            const lr = clamp(params?.learningRate ?? 200, 10, 2000);
+            const spread = 0.85 + (perplexity / 60) * 0.55;
+            const swirl = 0.10 + Math.log10(lr + 1) * 0.12;
+            const r = Math.hypot(x, y);
+            const theta = Math.atan2(y, x) + swirl * Math.tanh(r / 30);
+            return { x: Math.cos(theta) * r * spread, y: Math.sin(theta) * r * spread };
+        }
+
+        function generateMockData(config) {
+            const { dataset, sampleSize, algorithm, algoParams } = config;
+            const seed = FIXED_SEED;
+            const samplingStrategy = FIXED_SAMPLING_STRATEGY;
+            const count = sampleSize;
+            const data = [];
+            const rnd = makeRng(seed);
+
+            const labels = new Array(count);
+            if (samplingStrategy === 'balanced') {
+                for (let i = 0; i < count; i++) labels[i] = i % 10;
+                for (let i = count - 1; i > 0; i--) {
+                    const j = Math.floor(rnd() * (i + 1));
+                    const t = labels[i]; labels[i] = labels[j]; labels[j] = t;
+                }
+            } else {
+                for (let i = 0; i < count; i++) labels[i] = Math.floor(rnd() * 10);
+            }
+
+            for (let i = 0; i < count; i++) {
+                const label = labels[i];
+                const angle = (label / 10) * Math.PI * 2;
+                const baseR = 18 + rnd() * 14;
+                const baseSpread = 4.5;
+
+                const x0 = Math.cos(angle) * baseR + (rnd() - 0.5) * baseSpread;
+                const y0 = Math.sin(angle) * baseR + (rnd() - 0.5) * baseSpread;
+                const p = projectPoint(x0, y0, algorithm, algoParams);
+
+                data.push({
+                    id: i,
+                    x: p.x,
+                    y: p.y,
+                    label,
+                    dataset
+                });
+            }
+            return data;
+        }
+
+        function featureToEmbedding2D(feat) {
+            const r = feat?.r ?? 0;
+            const g = feat?.g ?? 0;
+            const b = feat?.b ?? 0;
+            const v = (r * 0.62 + g * 0.30 + b * 0.08) / 255;
+            const a = ((r - b) / 255) * 0.9;
+            return { x: (a * 30), y: ((v - 0.5) * 60) };
+        }
+
+        function nearestPoint(points, target) {
+            if (!points?.length) return null;
+            let best = points[0];
+            let bestD = Infinity;
+            for (let i = 0; i < points.length; i++) {
+                const p = points[i];
+                const dx = p.x - target.x;
+                const dy = p.y - target.y;
+                const d = dx * dx + dy * dy;
+                if (d < bestD) { bestD = d; best = p; }
+            }
+            return best;
+        }
+
+        function extractImageFeaturesFromDataUrl(dataUrl) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const w = 48;
+                    const h = 48;
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const { data } = ctx.getImageData(0, 0, w, h);
+                    let sr = 0, sg = 0, sb = 0;
+                    const n = w * h;
+                    for (let i = 0; i < data.length; i += 4) {
+                        sr += data[i];
+                        sg += data[i + 1];
+                        sb += data[i + 2];
+                    }
+                    resolve({ r: sr / n, g: sg / n, b: sb / n });
+                };
+                img.onerror = () => reject(new Error('image_load_failed'));
+                img.src = dataUrl;
+            });
+        }
+
+        // --- Components ---
+        
+        function Skeleton({ width, height, style }) {
+            return <div className="skeleton" style={{ width, height, ...style }}></div>;
+        }
+
+        function Header({ leftCollapsed, setLeftCollapsed, rightCollapsed, setRightCollapsed, theme, toggleTheme, mode, onSetMode, health }) {
+            const ok = !!health?.ok;
+            const st = String(health?.status || '');
+            const dotColor = ok ? (st === 'healthy' ? 'var(--accent-green)' : 'var(--accent-orange)') : 'var(--accent-pink)';
+            const text = ok ? 'GPU：正常' : 'GPU：不可用';
+            const device = health?.device ?? '-';
+            const gpus = Number.isFinite(Number(health?.gpus)) ? String(health.gpus) : '-';
+            const ts = health?.timestamp ? String(health.timestamp) : '';
+
+            return (
+                <header className="header">
+                    <div className="logo">
+                        <div className="logo-mark" aria-label="LatentFlow Logo">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                                <path d="M6 16c2.6-3.1 4.4-4.6 6-4.6S15.4 12.9 18 16" stroke="white" strokeWidth="2" strokeLinecap="round"/>
+                                <path d="M6 8c2.6 3.1 4.4 4.6 6 4.6S15.4 11.1 18 8" stroke="white" strokeWidth="2" strokeLinecap="round" opacity="0.65"/>
+                                <circle cx="12" cy="12" r="1.6" fill="white" opacity="0.95"/>
+                            </svg>
+                        </div>
+                        <span>LatentFlow</span>
+                        <div className="health-badge" title={ts ? `device=${device}, gpus=${gpus}, ts=${ts}` : `device=${device}, gpus=${gpus}`}>
+                            <span className="health-dot" style={{ background: dotColor }}></span>
+                            <span>{text}</span>
+                        </div>
+                    </div>
+
+                    <div className="header-center">
+                        <div className="segmented" aria-label="对比模式">
+                            <button className={`seg-btn ${mode === 'model' ? 'active' : ''}`} onClick={() => onSetMode('model')}>模型对比</button>
+                            <button className={`seg-btn ${mode === 'algo' ? 'active' : ''}`} onClick={() => onSetMode('algo')}>算法对比</button>
+                        </div>
+                    </div>
+                    
+                    <div style={{display: 'flex', gap: '8px'}}>
+                        <button className={`btn btn-ghost btn-icon ${!leftCollapsed ? 'active' : ''}`} onClick={() => setLeftCollapsed(!leftCollapsed)} title="Toggle Sidebar">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+                        </button>
+                        <button className="btn btn-ghost btn-icon" onClick={toggleTheme} title="Toggle Theme">
+                            {theme === 'dark' ? '🌙' : '☀️'}
+                        </button>
+                        <button className={`btn btn-ghost btn-icon ${!rightCollapsed ? 'active' : ''}`} onClick={() => setRightCollapsed(!rightCollapsed)} title="Toggle Details">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="15" y1="3" x2="15" y2="21"></line></svg>
+                        </button>
+                    </div>
+                </header>
+            );
+        }
+
+        function Sidebar({ config, dispatch, collapsed, leftWidth }) {
+            const toast = useToast();
+            const [openSections, setOpenSections] = useState({ data: true, compare: true, params: true });
+            const toggle = (key) => setOpenSections(p => ({...p, [key]: !p[key]}));
+
+            const paramAlgos = useMemo(() => {
+                if (config.mode === 'model') return [config.compareAlgorithm || 't-SNE'];
+                return config.selectedAlgos.length ? config.selectedAlgos : ['t-SNE'];
+            }, [config.mode, config.selectedAlgos, config.compareAlgorithm]);
+
+            const [paramAlgo, setParamAlgo] = useState(paramAlgos[0]);
+            useEffect(() => {
+                if (!paramAlgos.includes(paramAlgo)) setParamAlgo(paramAlgos[0]);
+            }, [paramAlgos, paramAlgo]);
+
+            if (collapsed) return <aside className="sidebar collapsed"></aside>;
+
+            const algoParams = config.algoParams?.[paramAlgo] ?? {};
+
+            return (
+                <aside className="sidebar scrollbars" style={{width: leftWidth}}>
+                    <div className="sidebar-content">
+                        <div className="panel-card">
+                            <div className="panel-header" onClick={() => toggle('data')}>📦 数据集设置</div>
+                            <div className={`panel-body ${!openSections.data ? 'hidden' : ''}`}>
+                                <div className="control-group">
+                                    <label className="control-label">选择数据集</label>
+                                    <select className="select-input" value={config.dataset} onChange={e => dispatch({type: 'SET_DATASET', payload: e.target.value})}>
+                                        <option value="cifar10">CIFAR-10 (Image)</option>
+                                        <option value="fashion_mnist">Fashion-MNIST (Image)</option>
+                                    </select>
+                                </div>
+
+                                <div className="control-group">
+                                    <label className="control-label">采样数量</label>
+                                    <div className="chip-group">
+                                        {[500, 1000, 2000].map(n => (
+                                            <div key={n} className={`chip ${config.sampleSize === n ? 'active' : ''}`} onClick={() => dispatch({type: 'SET_SIZE', payload: n})}>
+                                                {n}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                
+                            </div>
+                        </div>
+
+                        <div className="panel-card">
+                            <div className="panel-header" onClick={() => toggle('compare')}>🧠 模型与算法</div>
+                            <div className={`panel-body ${!openSections.compare ? 'hidden' : ''}`}>
+                                {config.mode === 'model' ? (
+                                    <>
+                                        <div className="control-group">
+                                            <label className="control-label">选择模型 (多选)</label>
+                                            <div className="chip-group">
+                                                {MODELS.map(m => (
+                                                    <div
+                                                        key={m}
+                                                        className={`chip ${config.selectedModels.includes(m) ? 'active' : ''}`}
+                                                        onClick={() => dispatch({type: 'TOGGLE_MODEL', payload: m})}
+                                                    >
+                                                        {m}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div className="control-group" style={{marginBottom: 0}}>
+                                            <label className="control-label">选择算法</label>
+                                            <div className="chip-group">
+                                                {ALGOS.map(a => (
+                                                    <div
+                                                        key={a}
+                                                        className={`chip ${config.compareAlgorithm === a ? 'active' : ''}`}
+                                                        onClick={() => dispatch({type: 'SET_COMPARE_ALGO', payload: a})}
+                                                    >
+                                                        {a}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <>
+                                        <div className="control-group">
+                                            <label className="control-label">对比模型</label>
+                                            <div className="chip-group">
+                                                {MODELS.map(m => (
+                                                    <div
+                                                        key={m}
+                                                        className={`chip ${config.compareModel === m ? 'active' : ''}`}
+                                                        onClick={() => dispatch({type: 'SET_COMPARE_MODEL', payload: m})}
+                                                    >
+                                                        {m}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div className="control-group" style={{marginBottom: 0}}>
+                                            <label className="control-label">选择算法 (多选)</label>
+                                            <div className="chip-group">
+                                                {ALGOS.map(a => (
+                                                    <div
+                                                        key={a}
+                                                        className={`chip ${config.selectedAlgos.includes(a) ? 'active' : ''}`}
+                                                        onClick={() => dispatch({type: 'TOGGLE_ALGO', payload: a})}
+                                                    >
+                                                        {a}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="panel-card">
+                            <div className="panel-header" onClick={() => toggle('params')}>
+                                <span>🎛️ 参数调节</span>
+                                <div className="panel-header-actions" onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                        className="panel-action-btn"
+                                        onClick={() => { dispatch({type: 'RESET_PARAMS'}); toast('参数已重置', 'info'); }}
+                                        title="重置参数"
+                                    >
+                                        ↺ 重置
+                                    </button>
+                                </div>
+                            </div>
+                            <div className={`panel-body ${!openSections.params ? 'hidden' : ''}`}>
+                                <div className="control-group">
+                                    <label className="control-label">参数作用算法</label>
+                                    <select className="select-input" value={paramAlgo} onChange={e => setParamAlgo(e.target.value)}>
+                                        {paramAlgos.map(a => <option key={a} value={a}>{a}</option>)}
+                                    </select>
+                                </div>
+
+                                {paramAlgo === 't-SNE' && (
+                                    <>
+                                        <div className="control-group">
+                                            {(() => {
+                                                const values = DISCRETE_PARAM_VALUES['t-SNE'].perplexity;
+                                                const idx = closestDiscreteIndex(values, algoParams.perplexity ?? 30);
+                                                return (
+                                                    <>
+                                                        <label className="control-label">Perplexity: {values[idx]}</label>
+                                                        <input
+                                                            className="range-input"
+                                                            type="range"
+                                                            min="0"
+                                                            max={values.length - 1}
+                                                            step="1"
+                                                            value={idx}
+                                                            onChange={e => dispatch({type: 'SET_ALGO_PARAM', payload: { algo: 't-SNE', key: 'perplexity', value: values[Number(e.target.value)] }})}
+                                                        />
+                                                    </>
+                                                );
+                                            })()}
+                                        </div>
+                                        <div className="control-group">
+                                            {(() => {
+                                                const values = DISCRETE_PARAM_VALUES['t-SNE'].learningRate;
+                                                const idx = closestDiscreteIndex(values, algoParams.learningRate ?? 200);
+                                                return (
+                                                    <>
+                                                        <label className="control-label">Learning Rate: {values[idx]}</label>
+                                                        <input
+                                                            className="range-input"
+                                                            type="range"
+                                                            min="0"
+                                                            max={values.length - 1}
+                                                            step="1"
+                                                            value={idx}
+                                                            onChange={e => dispatch({type: 'SET_ALGO_PARAM', payload: { algo: 't-SNE', key: 'learningRate', value: values[Number(e.target.value)] }})}
+                                                        />
+                                                    </>
+                                                );
+                                            })()}
+                                        </div>
+                                    </>
+                                )}
+
+                                {paramAlgo === 'UMAP' && (
+                                    <>
+                                        <div className="control-group">
+                                            {(() => {
+                                                const values = DISCRETE_PARAM_VALUES['UMAP'].nNeighbors;
+                                                const idx = closestDiscreteIndex(values, algoParams.nNeighbors ?? 15);
+                                                return (
+                                                    <>
+                                                        <label className="control-label">n_neighbors: {values[idx]}</label>
+                                                        <input
+                                                            className="range-input"
+                                                            type="range"
+                                                            min="0"
+                                                            max={values.length - 1}
+                                                            step="1"
+                                                            value={idx}
+                                                            onChange={e => dispatch({type: 'SET_ALGO_PARAM', payload: { algo: 'UMAP', key: 'nNeighbors', value: values[Number(e.target.value)] }})}
+                                                        />
+                                                    </>
+                                                );
+                                            })()}
+                                        </div>
+                                        <div className="control-group">
+                                            {(() => {
+                                                const values = DISCRETE_PARAM_VALUES['UMAP'].minDist;
+                                                const idx = closestDiscreteIndex(values, algoParams.minDist ?? 0.1);
+                                                return (
+                                                    <>
+                                                        <label className="control-label">min_dist: {values[idx].toFixed(2)}</label>
+                                                        <input
+                                                            className="range-input"
+                                                            type="range"
+                                                            min="0"
+                                                            max={values.length - 1}
+                                                            step="1"
+                                                            value={idx}
+                                                            onChange={e => dispatch({type: 'SET_ALGO_PARAM', payload: { algo: 'UMAP', key: 'minDist', value: values[Number(e.target.value)] }})}
+                                                        />
+                                                    </>
+                                                );
+                                            })()}
+                                        </div>
+                                    </>
+                                )}
+
+                                {paramAlgo === 'PCA' && (
+                                    <>
+                                        <div className="control-group">
+                                            {(() => {
+                                                const values = DISCRETE_PARAM_VALUES['PCA'].rotateDeg;
+                                                const idx = closestDiscreteIndex(values, algoParams.rotateDeg ?? 18);
+                                                return (
+                                                    <>
+                                                        <label className="control-label">Rotate: {values[idx]}°</label>
+                                                        <input
+                                                            className="range-input"
+                                                            type="range"
+                                                            min="0"
+                                                            max={values.length - 1}
+                                                            step="1"
+                                                            value={idx}
+                                                            onChange={e => dispatch({type: 'SET_ALGO_PARAM', payload: { algo: 'PCA', key: 'rotateDeg', value: values[Number(e.target.value)] }})}
+                                                        />
+                                                    </>
+                                                );
+                                            })()}
+                                        </div>
+                                        <div className="control-group">
+                                            {(() => {
+                                                const values = DISCRETE_PARAM_VALUES['PCA'].scaleX;
+                                                const idx = closestDiscreteIndex(values, algoParams.scaleX ?? 1.0);
+                                                return (
+                                                    <>
+                                                        <label className="control-label">Scale X: {values[idx].toFixed(2)}</label>
+                                                        <input
+                                                            className="range-input"
+                                                            type="range"
+                                                            min="0"
+                                                            max={values.length - 1}
+                                                            step="1"
+                                                            value={idx}
+                                                            onChange={e => dispatch({type: 'SET_ALGO_PARAM', payload: { algo: 'PCA', key: 'scaleX', value: values[Number(e.target.value)] }})}
+                                                        />
+                                                    </>
+                                                );
+                                            })()}
+                                        </div>
+                                        <div className="control-group">
+                                            {(() => {
+                                                const values = DISCRETE_PARAM_VALUES['PCA'].scaleY;
+                                                const idx = closestDiscreteIndex(values, algoParams.scaleY ?? 0.85);
+                                                return (
+                                                    <>
+                                                        <label className="control-label">Scale Y: {values[idx].toFixed(2)}</label>
+                                                        <input
+                                                            className="range-input"
+                                                            type="range"
+                                                            min="0"
+                                                            max={values.length - 1}
+                                                            step="1"
+                                                            value={idx}
+                                                            onChange={e => dispatch({type: 'SET_ALGO_PARAM', payload: { algo: 'PCA', key: 'scaleY', value: values[Number(e.target.value)] }})}
+                                                        />
+                                                    </>
+                                                );
+                                            })()}
+                                        </div>
+                                    </>
+                                )}
+
+                                
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+            );
+        }
+
+        function VizPanel({ title, data, groupNames, groupColors, uploads, onSelect, selectedId, focusedGroup, highlight, uirevisionKey, resetRevision }) {
+            const plotRef = useRef(null);
+            
+            // Initial Plot & Data Updates
+            useEffect(() => {
+                if (!plotRef.current || !data) return;
+                
+                const groupKey = 'label';
+                const groupCount = groupNames.length;
+
+                const traces = [];
+                for (let i = 0; i < groupCount; i++) {
+                    const points = data.filter(d => (d[groupKey] ?? -1) === i);
+                    const isFocused = focusedGroup === null || focusedGroup === i;
+                    const isHighlighted = highlight && highlight.type === 'label' && highlight.value === i;
+                    const opacity = focusedGroup !== null ? (isFocused ? 0.85 : 0.08) : (highlight ? (isHighlighted ? 0.75 : 0.25) : 0.8);
+                    
+                    traces.push({
+                        x: points.map(d => d.x),
+                        y: points.map(d => d.y),
+                        mode: 'markers',
+                        type: 'scatter',
+                        name: groupNames[i],
+                        marker: { size: 6, color: groupColors[i], opacity },
+                        customdata: points.map(d => d.id),
+                        hoverinfo: opacity >= 0.2 ? 'name+text' : 'none',
+                        hovertemplate: opacity >= 0.2 ? `<b>${groupNames[i]}</b><br>ID: %{customdata}<extra></extra>` : undefined
+                    });
+                }
+
+                if (highlight && highlight.type === 'label') {
+                    const hp = data.filter(d => (d[groupKey] ?? -1) === highlight.value);
+                    const hc = groupColors[highlight.value] || '#fff';
+                    traces.push({
+                        x: hp.map(d => d.x),
+                        y: hp.map(d => d.y),
+                        mode: 'markers',
+                        type: 'scatter',
+                        marker: { size: 10, color: 'rgba(0,0,0,0)', line: { width: 2, color: hc }, opacity: 0.85, symbol: 'circle-open' },
+                        showlegend: false,
+                        hoverinfo: 'none',
+                    });
+                }
+                
+                // Highlight selected
+                if (selectedId !== null) {
+                    const p = data.find(d => d.id === selectedId);
+                    if (p) {
+                        const gi = (p[groupKey] ?? 0) | 0;
+                        const gc = groupColors[gi] || '#fff';
+                        traces.push({
+                            x: [p.x], y: [p.y],
+                            mode: 'markers', type: 'scatter',
+                            marker: { size: 26, color: gc, opacity: 0.22 },
+                            showlegend: false,
+                            hoverinfo: 'none'
+                        });
+                        traces.push({
+                            x: [p.x], y: [p.y],
+                            mode: 'markers', type: 'scatter',
+                            marker: { size: 12, color: '#fff', line: { width: 3, color: gc } },
+                            showlegend: false,
+                            hoverinfo: 'none'
+                        });
+                    }
+                }
+
+                const uploadItems = Array.isArray(uploads) ? uploads : [];
+                const uploadPoints = uploadItems
+                    .filter(u => Number.isFinite(u?.nearestId))
+                    .map(u => {
+                        const p = data.find(d => d.id === u.nearestId);
+                        if (!p) return null;
+                        return { x: p.x, y: p.y, id: p.id, name: u.name || 'upload' };
+                    })
+                    .filter(Boolean);
+
+                if (uploadPoints.length) {
+                    const theme = document.documentElement.dataset.theme || 'dark';
+                    const ringColor = theme === 'dark' ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.75)';
+                    traces.push({
+                        x: uploadPoints.map(p => p.x),
+                        y: uploadPoints.map(p => p.y),
+                        mode: 'markers',
+                        type: 'scatter',
+                        marker: { size: 18, color: 'rgba(0,0,0,0)', line: { width: 3, color: ringColor }, opacity: 0.95, symbol: 'circle-open' },
+                        text: uploadPoints.map(p => p.name),
+                        customdata: uploadPoints.map(p => p.id),
+                        hovertemplate: `<b>上传图片</b><br>%{text}<br>ID: %{customdata}<extra></extra>`,
+                        showlegend: false,
+                    });
+                }
+
+                const layout = {
+                    autosize: true,
+                    margin: { l: 30, r: 20, t: 20, b: 30 },
+                    paper_bgcolor: 'rgba(0,0,0,0)',
+                    plot_bgcolor: 'rgba(0,0,0,0)',
+                    xaxis: { showgrid: true, gridcolor: 'rgba(255,255,255,0.05)', zeroline: false },
+                    yaxis: { showgrid: true, gridcolor: 'rgba(255,255,255,0.05)', zeroline: false },
+                    showlegend: false,
+                    hovermode: 'closest',
+                    dragmode: 'pan',
+                    uirevision: uirevisionKey
+                };
+                
+                const config = { displayModeBar: false, responsive: true, scrollZoom: true };
+                
+                // Use Plotly.react for efficient updates
+                Plotly.react(plotRef.current, traces, layout, config);
+                
+                // Bind click event once
+                if (!plotRef.current._hasClick) {
+                    plotRef.current.on('plotly_click', (data) => {
+                        if (!data.points.length) return;
+                        const id = data.points[0].customdata;
+                        if (id === undefined || id === null) return;
+                        onSelect(id);
+                    });
+                    plotRef.current._hasClick = true;
+                }
+
+            }, [data, selectedId, groupNames, groupColors, uploads, focusedGroup, highlight, uirevisionKey]);
+
+            useEffect(() => {
+                if (!plotRef.current) return;
+                Plotly.relayout(plotRef.current, {
+                    'xaxis.autorange': true,
+                    'yaxis.autorange': true,
+                });
+            }, [resetRevision]);
+
+            // Handle Focus Zoom
+            useEffect(() => {
+                if (!plotRef.current || !data || focusedGroup === null) return;
+                
+                const groupKey = 'label';
+                const points = data.filter(d => (d[groupKey] ?? -1) === focusedGroup);
+                if (!points.length) return;
+                
+                // Calculate center of focused label
+                let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+                points.forEach(p => {
+                    minX = Math.min(minX, p.x);
+                    maxX = Math.max(maxX, p.x);
+                    minY = Math.min(minY, p.y);
+                    maxY = Math.max(maxY, p.y);
+                });
+                
+                const cx = (minX + maxX) / 2;
+                const cy = (minY + maxY) / 2;
+
+                const el = plotRef.current;
+                const fullLayout = el && el._fullLayout ? el._fullLayout : null;
+
+                const readRange = (axisKey) => {
+                    const axis = fullLayout && fullLayout[axisKey] ? fullLayout[axisKey] : null;
+                    const range = axis && Array.isArray(axis.range) ? axis.range : null;
+                    if (!range || range.length !== 2) return null;
+                    const a = Number(range[0]);
+                    const b = Number(range[1]);
+                    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+                    return [a, b];
+                };
+
+                const xRange = readRange('xaxis');
+                const yRange = readRange('yaxis');
+
+                const zoomFactor = 0.90;
+                const defaultSpan = 80;
+                const nextXSpan = xRange ? Math.max((xRange[1] - xRange[0]) * zoomFactor, 10) : defaultSpan * zoomFactor;
+                const nextYSpan = yRange ? Math.max((yRange[1] - yRange[0]) * zoomFactor, 10) : defaultSpan * zoomFactor;
+
+                Plotly.relayout(el, {
+                    'xaxis.range': [cx - nextXSpan / 2, cx + nextXSpan / 2],
+                    'yaxis.range': [cy - nextYSpan / 2, cy + nextYSpan / 2],
+                });
+                
+            }, [focusedGroup, data]);
+
+            return (
+                <div className="viz-cell">
+                    <div className="viz-cell-header">
+                        <span style={{fontWeight: 600, fontSize: '13px'}}>{title}</span>
+                        <span style={{fontSize: '11px', color: 'var(--text-muted)'}}>{data?.length} pts</span>
+                    </div>
+                    <div style={{flex: 1, minHeight: '200px'}} ref={plotRef}></div>
+                </div>
+            );
+        }
+
+        function MainView({ config, isFetching, panelsWithData, uploads, selectedId, setSelectedId, focusedGroup, highlight, onResetView, onRecompute, uirevisionKey, resetRevision }) {
+            const toast = useToast();
+            const [loading, setLoading] = useState(false);
+
+            useEffect(() => {
+                setLoading(true);
+                const timer = setTimeout(() => setLoading(false), 520);
+                return () => clearTimeout(timer);
+            }, [panelsWithData]);
+
+            const groupBy = 'label';
+            const labelNames = DATASETS[config.dataset].labels;
+            const groupNames = labelNames;
+            const groupColors = COLORS;
+
+            const cols = panelsWithData.length > 1 ? 2 : 1;
+
+            return (
+                <main className="main-view">
+                    <div style={{padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
+                        <div>
+                            <h2 style={{fontSize: '18px', fontWeight: 600}}>特征空间总览</h2>
+                            <div style={{fontSize: '12px', color: 'var(--text-muted)'}}>
+                                {DATASETS[config.dataset].name} · {config.sampleSize} Samples · Label
+                            </div>
+                        </div>
+                        <div style={{display: 'flex', gap: '8px'}}>
+                            <button className="btn btn-secondary" onClick={() => { onResetView(); toast("视图已重置"); }}>重置视图</button>
+                            <button className="btn btn-primary" onClick={() => { onRecompute(); toast("正在重新计算…", "info"); }}>🔄 重新计算</button>
+                        </div>
+                    </div>
+
+                    <div style={{position: 'relative', flex: 1, minHeight: 0}}>
+                        <div className="viz-grid" style={{'--cols': cols}}>
+                            {loading ? (
+                                Array(panelsWithData.length).fill(0).map((_, i) => (
+                                    <div key={i} className="viz-cell" style={{padding: '20px'}}>
+                                        <Skeleton width="40%" height="20px" style={{marginBottom: '20px'}} />
+                                        <Skeleton width="100%" height="200px" />
+                                    </div>
+                                ))
+                            ) : (
+                                panelsWithData.map(p => (
+                                    <VizPanel
+                                        key={p.key}
+                                        title={p.title}
+                                        data={p.data}
+                                        groupNames={groupNames}
+                                        groupColors={groupColors}
+                                        uploads={uploads}
+                                        selectedId={selectedId}
+                                        onSelect={setSelectedId}
+                                        focusedGroup={focusedGroup}
+                                        highlight={highlight}
+                                        uirevisionKey={uirevisionKey}
+                                        resetRevision={resetRevision}
+                                    />
+                                ))
+                            )}
+                        </div>
+
+                        {isFetching && (
+                            <div className="loading-overlay">
+                                <div className="loading-ring"></div>
+                                <div className="loading-text">正在生成散点图…</div>
+                            </div>
+                        )}
+                    </div>
+                </main>
+            );
+        }
+
+        function DetailPanel({ collapsed, rightWidth, selectedPoint, config, legend, onFocusGroup, focusedGroup, uploads, onUploadFiles, onClearUploads, onPickUpload }) {
+            const inputRef = useRef(null);
+            const selectedCardRef = useRef(null);
+            const [selectedImgError, setSelectedImgError] = useState(false);
+
+            const activeModels = config.mode === 'model' ? config.selectedModels : ['ResNet50'];
+            const labelNames = DATASETS[config.dataset].labels;
+            const spLabel = selectedPoint ? labelNames[selectedPoint.label] : null;
+            const sampleIndex = selectedPoint && Number.isFinite(Number(selectedPoint.dataset_index)) ? Number(selectedPoint.dataset_index) : (selectedPoint ? Number(selectedPoint.id) : null);
+            const sampleImgUrl = selectedPoint && sampleIndex !== null
+                ? `${API_BASE}/api/sample/image?dataset=${encodeURIComponent(String(config.dataset || 'cifar10'))}&index=${encodeURIComponent(String(sampleIndex))}`
+                : null;
+
+            useEffect(() => {
+                if (!selectedPoint) return;
+                setSelectedImgError(false);
+                requestAnimationFrame(() => {
+                    if (selectedCardRef.current) selectedCardRef.current.scrollIntoView({ block: 'start', behavior: 'smooth' });
+                });
+            }, [selectedPoint?.id, selectedPoint?.dataset_index, config.dataset]);
+
+            if (collapsed) return <aside className="detail-panel collapsed"></aside>;
+
+            return (
+                <aside className="detail-panel scrollbars" style={{width: rightWidth}}>
+                    <div style={{padding: '20px', display: 'flex', flexDirection: 'column', gap: 16}}>
+                        <h3 style={{fontSize: '14px', fontWeight: 600}}>详细信息</h3>
+
+                        {selectedPoint && (
+                            <div className="panel-card" ref={selectedCardRef}>
+                                <div className="panel-header">🔎 选中点</div>
+                                <div className="panel-body">
+                                    {sampleImgUrl && !selectedImgError ? (
+                                        <img
+                                            src={sampleImgUrl}
+                                            alt={`sample-${sampleIndex}`}
+                                            style={{width: '100%', aspectRatio: '1', objectFit: 'cover', background: 'var(--bg-tertiary)', borderRadius: '8px', marginBottom: '16px'}}
+                                            onError={() => setSelectedImgError(true)}
+                                        />
+                                    ) : (
+                                        <div style={{width: '100%', aspectRatio: '1', background: 'var(--bg-tertiary)', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '48px', marginBottom: '16px'}}>
+                                            📷
+                                        </div>
+                                    )}
+                                    <div className="control-group">
+                                        <label className="control-label">ID</label>
+                                        <div style={{fontFamily: 'Space Mono', fontSize: '13px'}}>#{selectedPoint.id}</div>
+                                    </div>
+                                    {Number.isFinite(sampleIndex) && (
+                                        <div className="control-group">
+                                            <label className="control-label">数据集索引</label>
+                                            <div style={{fontFamily: 'Space Mono', fontSize: '13px'}}>#{sampleIndex}</div>
+                                        </div>
+                                    )}
+                                    <div className="control-group">
+                                        <label className="control-label">类别</label>
+                                        <div style={{fontSize: '16px', fontWeight: 700, color: 'var(--accent-cyan)'}}>
+                                            {spLabel}
+                                        </div>
+                                    </div>
+                                    
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="panel-card">
+                            <div className="panel-header">🧬 模型信息</div>
+                            <div className="panel-body">
+                                <div style={{display: 'flex', flexDirection: 'column', gap: 10}}>
+                                    {activeModels.map(m => {
+                                        const info = MODEL_INFO[m] || {};
+                                        return (
+                                            <div key={m} style={{padding: 10, border: '1px solid var(--border-color)', borderRadius: 12, background: 'var(--bg-tertiary)'}}>
+                                                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'baseline'}}>
+                                                    <div style={{fontWeight: 700, fontSize: 13}}>{m}</div>
+                                                    <div style={{fontSize: 11, color: 'var(--text-muted)'}}>{info.type}</div>
+                                                </div>
+                                                <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8}}>
+                                                    <div style={{fontSize: 11, color: 'var(--text-muted)'}}>参数量</div>
+                                                    <div style={{fontSize: 12}}>{info.params}</div>
+                                                    <div style={{fontSize: 11, color: 'var(--text-muted)'}}>特征维度</div>
+                                                    <div style={{fontSize: 12}}>{info.featDim}</div>
+                                                    <div style={{fontSize: 11, color: 'var(--text-muted)'}}>训练数据</div>
+                                                    <div style={{fontSize: 12}}>{info.pretrain}</div>
+                                                </div>
+                                                {info.notes && <div style={{marginTop: 8, fontSize: 11, color: 'var(--text-muted)'}}>{info.notes}</div>}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="panel-card">
+                            <div className="panel-header">
+                                <span>📤 图片上传定位</span>
+                                <div className="panel-header-actions" onClick={(e) => e.stopPropagation()}>
+                                    <button className="panel-action-btn" onClick={onClearUploads} disabled={!uploads.length}>清空</button>
+                                </div>
+                            </div>
+                            <div className="panel-body">
+                                <div
+                                    className="upload-drop"
+                                    onClick={() => inputRef.current && inputRef.current.click()}
+                                    onDragOver={(e) => { e.preventDefault(); }}
+                                    onDrop={(e) => { e.preventDefault(); onUploadFiles(e.dataTransfer.files); }}
+                                >
+                                    <div className="upload-drop-icon">+</div>
+                                    <input ref={inputRef} type="file" accept="image/*" multiple style={{display: 'none'}} onChange={e => { onUploadFiles(e.target.files); e.target.value=''; }} />
+                                </div>
+
+                                {!uploads.length ? (
+                                    <div style={{color: 'var(--text-muted)', fontSize: 12, lineHeight: 1.6}}>
+                                        支持单张/批量上传。上传后会自动在当前特征空间中定位，并高亮相似簇/类别。
+                                    </div>
+                                ) : (
+                                    <div className="upload-list">
+                                        {uploads.map(u => (
+                                            <div key={u.id} className="upload-item" onClick={() => onPickUpload(u.id)}>
+                                                <img className="upload-thumb" src={u.dataUrl} alt={u.name} />
+                                                <div style={{flex: 1, minWidth: 0}}>
+                                                    <div style={{fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{u.name}</div>
+                                                    <div style={{fontSize: 11, color: 'var(--text-muted)', marginTop: 2}}>
+                                                        匹配：{u.matchText}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="panel-card">
+                            <div className="panel-header" style={{cursor: 'default'}}>
+                                <span>{legend.title}</span>
+                                <div className="panel-header-actions" onClick={(e) => e.stopPropagation()}>
+                                    {focusedGroup !== null && (
+                                        <button className="panel-action-btn" onClick={() => onFocusGroup(null)}>清除聚焦</button>
+                                    )}
+                                </div>
+                            </div>
+                            <div className="panel-body">
+                                <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px'}}>
+                                    {legend.names.map((l, i) => (
+                                        <div
+                                            key={i}
+                                            onClick={() => onFocusGroup(focusedGroup === i ? null : i)}
+                                            style={{
+                                                display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px',
+                                                cursor: 'pointer',
+                                                opacity: (focusedGroup === null || focusedGroup === i) ? 1 : 0.4,
+                                                transition: 'opacity 0.2s'
+                                            }}
+                                        >
+                                            <div style={{width: '8px', height: '8px', borderRadius: '50%', background: legend.colors[i]}}></div>
+                                            <span style={{color: 'var(--text-secondary)'}}>{l}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+            );
+        }
+
+        // --- Main App ---
+        const initialState = {
+            dataset: 'cifar10',
+            sampleSize: 500,
+            mode: 'model', // 'model' | 'algo'
+            compareAlgorithm: 't-SNE',
+            compareModel: 'ResNet50',
+            selectedModels: ['ResNet50', 'ViT'],
+            selectedAlgos: ['t-SNE'],
+            algoParams: {
+                't-SNE': { perplexity: 30, learningRate: 200 },
+                'UMAP': { nNeighbors: 15, minDist: 0.1 },
+                'PCA': { rotateDeg: 18, scaleX: 1.0, scaleY: 0.85 },
+            },
+        };
+
+        function reducer(state, action) {
+            switch (action.type) {
+                case 'SET_DATASET': return { ...state, dataset: action.payload };
+                case 'SET_SIZE': return { ...state, sampleSize: action.payload };
+                case 'SET_MODE': return { ...state, mode: action.payload };
+                case 'SET_COMPARE_ALGO': return { ...state, compareAlgorithm: action.payload };
+                case 'SET_COMPARE_MODEL': return { ...state, compareModel: action.payload };
+                case 'TOGGLE_MODEL': 
+                    const models = state.selectedModels.includes(action.payload)
+                        ? state.selectedModels.filter(m => m !== action.payload)
+                        : [...state.selectedModels, action.payload];
+                    return { ...state, selectedModels: models.length ? models : [action.payload] };
+                case 'TOGGLE_ALGO':
+                    const algos = state.selectedAlgos.includes(action.payload)
+                        ? state.selectedAlgos.filter(a => a !== action.payload)
+                        : [...state.selectedAlgos, action.payload];
+                    return { ...state, selectedAlgos: algos.length ? algos : [action.payload] };
+                case 'SET_ALGO_PARAM': {
+                    const { algo, key, value } = action.payload || {};
+                    if (!algo || !key) return state;
+                    return {
+                        ...state,
+                        algoParams: {
+                            ...(state.algoParams || {}),
+                            [algo]: {
+                                ...((state.algoParams || {})[algo] || {}),
+                                [key]: value,
+                            }
+                        }
+                    };
+                }
+                case 'RESET_PARAMS': return {
+                    ...state,
+                    algoParams: { ...(initialState.algoParams || {}) },
+                };
+                default: return state;
+            }
+        }
+
+        function App() {
+            const toast = useToast();
+            const [theme, setTheme] = useState(__initialTheme);
+            const [leftCollapsed, setLeftCollapsed] = useState(false);
+            const [rightCollapsed, setRightCollapsed] = useState(false);
+            const [config, dispatch] = useReducer(reducer, initialState);
+            const [selectedId, setSelectedId] = useState(null);
+            const [focusedGroup, setFocusedGroup] = useState(null);
+            const [highlight, setHighlight] = useState(null);
+            const [uploads, setUploads] = useState([]);
+            const [recomputeRevision, setRecomputeRevision] = useState(0);
+            const [resetRevision, setResetRevision] = useState(0);
+            const [basePointsByKey, setBasePointsByKey] = useState({});
+            const [isFetching, setIsFetching] = useState(false);
+            const didInitialFetchRef = useRef(false);
+            const [health, setHealth] = useState({ ok: false, status: 'unknown', device: null, gpus: null, timestamp: null });
+
+            const [leftWidth, setLeftWidth] = useState(280);
+            const [rightWidth, setRightWidth] = useState(320);
+            const [isResizing, setIsResizing] = useState(false);
+            const resizeRef = useRef(null);
+
+            useEffect(() => {
+                document.documentElement.dataset.theme = theme;
+                try { localStorage.setItem('lf_theme', theme); } catch {}
+            }, [theme]);
+
+            useEffect(() => {
+                let alive = true;
+                const controller = new AbortController();
+
+                const fetchHealth = async () => {
+                    try {
+                        const res = await fetch(`${API_BASE}/api/health`, { signal: controller.signal, cache: 'no-store' });
+                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                        const json = await res.json();
+                        if (!alive) return;
+                        setHealth({
+                            ok: true,
+                            status: json?.status ?? 'healthy',
+                            device: json?.device ?? null,
+                            gpus: json?.gpus ?? null,
+                            timestamp: json?.timestamp ?? null,
+                        });
+                    } catch (e) {
+                        if (!alive || e?.name === 'AbortError') return;
+                        setHealth({
+                            ok: false,
+                            status: 'unreachable',
+                            device: null,
+                            gpus: null,
+                            timestamp: null,
+                        });
+                    }
+                };
+
+                fetchHealth();
+                const t = setInterval(fetchHealth, 5000);
+                return () => {
+                    alive = false;
+                    controller.abort();
+                    clearInterval(t);
+                };
+            }, []);
+
+            useEffect(() => {
+                const max = (DATASETS[config.dataset]?.labels?.length ?? 10) | 0;
+                if (focusedGroup !== null && (focusedGroup < 0 || focusedGroup >= max)) setFocusedGroup(null);
+                if (highlight && highlight.type !== 'label') setHighlight(null);
+            }, [config.dataset, focusedGroup, highlight]);
+
+            const panels = useMemo(() => {
+                if (config.mode === 'model') {
+                    const models = config.selectedModels.length ? config.selectedModels : ['ResNet50'];
+                    return models.map(m => ({
+                        title: `${m} + ${config.compareAlgorithm || 't-SNE'}`,
+                        key: m,
+                        model: m,
+                        algo: config.compareAlgorithm || 't-SNE'
+                    }));
+                }
+                const algos = config.selectedAlgos.length ? config.selectedAlgos : ['t-SNE'];
+                return algos.map(a => ({
+                    title: `${config.compareModel || 'ResNet50'} + ${a}`,
+                    key: a,
+                    model: config.compareModel || 'ResNet50',
+                    algo: a
+                }));
+            }, [config.mode, config.selectedModels, config.selectedAlgos, config.compareAlgorithm, config.compareModel]);
+
+            const effectiveSeed = FIXED_SEED;
+
+            useEffect(() => {
+                const controller = new AbortController();
+                let alive = true;
+                setIsFetching(true);
+
+                const tsne = (config.algoParams || {})['t-SNE'] || {};
+                const umap = (config.algoParams || {})['UMAP'] || {};
+                const pca = (config.algoParams || {})['PCA'] || {};
+
+                const payload = {
+                    dataset: config.dataset,
+                    sample_size: config.sampleSize,
+                    mode: config.mode,
+                    perplexity: Number(tsne.perplexity ?? 30),
+                    learning_rate: Number.isFinite(Number(tsne.learningRate)) ? Number(tsne.learningRate) : null,
+                    n_neighbors: Number(umap.nNeighbors ?? 15),
+                    min_dist: Number(umap.minDist ?? 0.1),
+                    rotate_deg: Number(pca.rotateDeg ?? 0),
+                    scale_x: Number(pca.scaleX ?? 1.0),
+                    scale_y: Number(pca.scaleY ?? 1.0),
+                };
+
+                if (config.mode === 'model') {
+                    payload.models = (config.selectedModels || []).map(toBackendModelId);
+                    payload.algorithm = toBackendAlgoId(config.compareAlgorithm || 't-SNE');
+                } else {
+                    payload.model = toBackendModelId(config.compareModel || 'ResNet50');
+                    payload.algorithms = (config.selectedAlgos || []).map(toBackendAlgoId);
+                    payload.algorithm = payload.algorithms[0] || toBackendAlgoId('t-SNE');
+                }
+
+                (async () => {
+                    try {
+                        const res = await fetch(`${API_BASE}/api/compare`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload),
+                            signal: controller.signal
+                        });
+
+                        if (!res.ok) {
+                            let msg = '';
+                            try { msg = await res.text(); } catch {}
+                            throw new Error(msg || `HTTP ${res.status}`);
+                        }
+
+                        const json = await res.json();
+                        const next = {};
+
+                        for (const item of (json.results || [])) {
+                            const key = config.mode === 'model'
+                                ? toUiModelName(item.model)
+                                : toUiAlgoName(item.algorithm);
+                            next[key] = (item.points || []).map(pt => ({ ...pt, dataset: config.dataset }));
+                        }
+
+                        setBasePointsByKey(next);
+                        if (didInitialFetchRef.current) toast('已更新可视化', 'success');
+                        didInitialFetchRef.current = true;
+                    } catch (e) {
+                        if (e?.name === 'AbortError') return;
+                        toast(`后端请求失败：${String(e?.message || e)}`, 'info');
+                    } finally {
+                        if (alive) setIsFetching(false);
+                    }
+                })();
+
+                return () => { alive = false; controller.abort(); setIsFetching(false); };
+            }, [
+                config.dataset,
+                config.sampleSize,
+                config.mode,
+                config.compareAlgorithm,
+                config.compareModel,
+                config.selectedModels,
+                config.selectedAlgos,
+                config.algoParams,
+                recomputeRevision,
+                toast,
+            ]);
+
+            const panelsWithData = useMemo(() => {
+                return panels.map((p, idx) => {
+                    const base = basePointsByKey[p.key] || [];
+                    return { ...p, data: base };
+                });
+            }, [panels, basePointsByKey]);
+
+            const legend = useMemo(() => {
+                return {
+                    title: '类别图例',
+                    names: DATASETS[config.dataset].labels,
+                    colors: COLORS,
+                };
+            }, [config.dataset]);
+
+            const selectedPoint = useMemo(() => {
+                if (selectedId === null) return null;
+                const p0 = panelsWithData[0]?.data || [];
+                return p0.find(d => d.id === selectedId) || null;
+            }, [selectedId, panelsWithData]);
+
+            const uirevisionKey = resetRevision;
+
+            const resetView = useCallback(() => {
+                setSelectedId(null);
+                setFocusedGroup(null);
+                setHighlight(null);
+                setResetRevision(r => r + 1);
+            }, []);
+
+            const recompute = useCallback(() => {
+                setRecomputeRevision(r => r + 1);
+            }, []);
+
+            const startResize = useCallback((side, clientX) => {
+                setIsResizing(true);
+                resizeRef.current = {
+                    side,
+                    startX: clientX,
+                    startLeftWidth: leftWidth,
+                    startRightWidth: rightWidth,
+                };
+            }, [leftWidth, rightWidth]);
+
+            useEffect(() => {
+                if (!isResizing) return;
+                const onMove = (e) => {
+                    const st = resizeRef.current;
+                    if (!st) return;
+                    const dx = e.clientX - st.startX;
+                    if (st.side === 'left') setLeftWidth(clamp(st.startLeftWidth + dx, 220, 560));
+                    if (st.side === 'right') setRightWidth(clamp(st.startRightWidth - dx, 260, 600));
+                };
+                const onUp = () => {
+                    setIsResizing(false);
+                    resizeRef.current = null;
+                };
+                window.addEventListener('pointermove', onMove);
+                window.addEventListener('pointerup', onUp, { once: true });
+                return () => {
+                    window.removeEventListener('pointermove', onMove);
+                };
+            }, [isResizing]);
+
+            const handleUploadFiles = useCallback(async (fileList) => {
+                const files = Array.from(fileList || []);
+                if (!files.length) return;
+
+                const readFile = (file) => new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(String(reader.result));
+                    reader.onerror = () => reject(new Error('file_read_failed'));
+                    reader.readAsDataURL(file);
+                });
+
+                const next = [];
+                const primaryPanel = panels[0] || { model: 'ResNet50', algo: 't-SNE', key: 'ResNet50' };
+                const primaryModelId = toBackendModelId(primaryPanel.model);
+                const primaryAlgoId = toBackendAlgoId(primaryPanel.algo);
+
+                const tsne = (config.algoParams || {})['t-SNE'] || {};
+                const umap = (config.algoParams || {})['UMAP'] || {};
+                const pca = (config.algoParams || {})['PCA'] || {};
+
+                for (const file of files) {
+                    const dataUrl = await readFile(file);
+                    let near = null;
+                    let predictedLabel = null;
+
+                    try {
+                        const params = new URLSearchParams();
+                        params.set('dataset', config.dataset);
+                        params.set('model', primaryModelId);
+                        params.set('reduction_algorithm', primaryAlgoId);
+                        params.set('sample_size', String(config.sampleSize));
+                        params.set('perplexity', String(Number(tsne.perplexity ?? 30)));
+                        const lr = Number(tsne.learningRate);
+                        if (Number.isFinite(lr)) params.set('learning_rate', String(lr));
+                        params.set('n_neighbors', String(Number(umap.nNeighbors ?? 15)));
+                        params.set('min_dist', String(Number(umap.minDist ?? 0.1)));
+                        params.set('rotate_deg', String(Number(pca.rotateDeg ?? 0)));
+                        params.set('scale_x', String(Number(pca.scaleX ?? 1.0)));
+                        params.set('scale_y', String(Number(pca.scaleY ?? 1.0)));
+
+                        const form = new FormData();
+                        form.append('file', file);
+
+                        const res = await fetch(`${API_BASE}/api/upload/image?${params.toString()}`, {
+                            method: 'POST',
+                            body: form,
+                        });
+                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+                        const json = await res.json();
+                        predictedLabel = Number.isFinite(json?.predicted_label) ? json.predicted_label : null;
+                        const nn0 = (json?.nearest_neighbors || [])[0];
+                        if (nn0 && Number.isFinite(nn0.id)) {
+                            const basePoints = panelsWithData[0]?.data || [];
+                            near = basePoints.find(p => p.id === nn0.id) || { id: nn0.id, label: nn0.label };
+                        }
+                    } catch {
+                        const basePoints = panelsWithData[0]?.data || [];
+                        let feat = null;
+                        try {
+                            feat = await extractImageFeaturesFromDataUrl(dataUrl);
+                        } catch {
+                            feat = { r: 0, g: 0, b: 0 };
+                        }
+                        const emb = featureToEmbedding2D(feat);
+                        near = nearestPoint(basePoints, emb);
+                        predictedLabel = near?.label ?? null;
+                    }
+
+                    const labelId = Number.isFinite(predictedLabel) ? predictedLabel : near?.label ?? null;
+                    const labelName = Number.isFinite(labelId) ? DATASETS[config.dataset].labels[labelId] : '未知';
+                    const matchText = `类别：${labelName}${near ? ` · 最近点 #${near.id}` : ''}`;
+
+                    const item = {
+                        id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+                        name: file.name,
+                        dataUrl,
+                        nearestId: near?.id ?? null,
+                        label: labelId,
+                        matchText,
+                    };
+                    next.push(item);
+                }
+
+                setUploads(prev => [...next, ...prev].slice(0, 20));
+
+                const last = next[0];
+                if (last) {
+                    if (Number.isFinite(last.label)) {
+                        setHighlight({ type: 'label', value: last.label, source: 'upload', uploadId: last.id });
+                    }
+                    toast(`已定位：${last.matchText}`, 'success');
+                }
+            }, [panelsWithData, panels, config.dataset, config.sampleSize, config.algoParams, toast]);
+
+            const clearUploads = useCallback(() => {
+                setUploads([]);
+                setHighlight(null);
+            }, []);
+
+            const pickUpload = useCallback((uploadId) => {
+                const u = uploads.find(x => x.id === uploadId);
+                if (!u) return;
+                if (Number.isFinite(u.nearestId)) setSelectedId(u.nearestId);
+                if (Number.isFinite(u.label)) {
+                    setHighlight({ type: 'label', value: u.label, source: 'upload', uploadId: u.id });
+                } else {
+                    setHighlight(null);
+                }
+                toast(`已高亮：${u.matchText}`, 'info');
+            }, [uploads, toast]);
+
+            return (
+                <div className="app-layout">
+                    <Header 
+                        leftCollapsed={leftCollapsed} setLeftCollapsed={setLeftCollapsed}
+                        rightCollapsed={rightCollapsed} setRightCollapsed={setRightCollapsed}
+                        theme={theme} toggleTheme={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
+                        mode={config.mode}
+                        onSetMode={(m) => dispatch({ type: 'SET_MODE', payload: m })}
+                        health={health}
+                    />
+                    <div className={`workspace ${isResizing ? 'resizing' : ''}`}>
+                        <Sidebar
+                            config={config}
+                            dispatch={dispatch}
+                            collapsed={leftCollapsed}
+                            leftWidth={leftWidth}
+                        />
+                        {!leftCollapsed && (
+                            <div className="resize-handle" onPointerDown={(e) => startResize('left', e.clientX)} />
+                        )}
+
+                        <MainView
+                            config={config}
+                            isFetching={isFetching}
+                            panelsWithData={panelsWithData}
+                            uploads={uploads}
+                            selectedId={selectedId}
+                            setSelectedId={setSelectedId}
+                            focusedGroup={focusedGroup}
+                            highlight={highlight}
+                            onResetView={resetView}
+                            onRecompute={recompute}
+                            uirevisionKey={uirevisionKey}
+                            resetRevision={resetRevision}
+                        />
+
+                        {!rightCollapsed && (
+                            <div className="resize-handle" onPointerDown={(e) => startResize('right', e.clientX)} />
+                        )}
+                        <DetailPanel
+                            config={config}
+                            selectedPoint={selectedPoint}
+                            collapsed={rightCollapsed}
+                            rightWidth={rightWidth}
+                            focusedGroup={focusedGroup}
+                            onFocusGroup={setFocusedGroup}
+                            legend={legend}
+                            uploads={uploads}
+                            onUploadFiles={handleUploadFiles}
+                            onClearUploads={clearUploads}
+                            onPickUpload={pickUpload}
+                        />
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<ToastProvider><App /></ToastProvider>);
+    </script>
+</body>
+</html>

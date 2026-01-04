@@ -1,0 +1,26 @@
+# FeatureScope - Python Dependencies
+# 后端框架
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+python-multipart==0.0.6
+pydantic==2.5.2
+
+# 深度学习
+transformers>=4.40.0
+safetensors>=0.4.0
+modelscope>=1.0.0
+huggingface-hub>=0.20.0
+
+# 降维与机器学习
+scikit-learn>=1.3.0
+umap-learn>=0.5.4
+
+# 图像处理
+pillow>=10.0.0
+numpy>=1.24.0
+
+# 缓存
+redis>=5.0.0
+
+# 工具
+tqdm>=4.66.0
